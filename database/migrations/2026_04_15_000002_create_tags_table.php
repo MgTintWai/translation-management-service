@@ -8,18 +8,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::dropIfExists('translations');
-
-        Schema::create('examples', function (Blueprint $table) {
+        Schema::create('tags', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->string('description')->nullable();
+            $table->string('name', 64);
             $table->timestamps();
+
+            $table->unique('name');
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('examples');
+        Schema::dropIfExists('tags');
     }
 };
