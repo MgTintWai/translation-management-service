@@ -213,6 +213,25 @@ php artisan cache:clear
 
 …or perform any create/update/delete through the API once to trigger `forgetAll()`.
 
+### Redis vs CDN (why both exist)
+
+| Layer | What it is | In this project |
+|--------|------------|-----------------|
+| **Redis** (`CACHE_STORE`, `TRANSLATION_EXPORT_CACHE_TTL`) | **Origin cache** next to Laravel: avoids repeat SQL/work when building export JSON on **your** server. | Used by default for `/translations/export`. |
+| **CDN** (Cloudflare, CloudFront, Fastly, …) | **Edge cache** on public hostnames: same URL can be answered near the user without hitting origin. | **Not** attached to `localhost`. Optional in production. |
+
+They are complementary: Redis speeds **your** API; a CDN speeds **delivery** to many clients worldwide once a response can be cached at the edge.
+
+### CDN-ready HTTP headers (optional)
+
+When **`TRANSLATION_EXPORT_HTTP_MAX_AGE`** is greater than `0`, successful `GET /translations/export` responses include:
+
+`Cache-Control: public, max-age=…, s-maxage=…`
+
+— so a reverse proxy or CDN **may** cache that response (`s-maxage` applies to **shared** caches such as CDNs). **Default is `0`**: no extra header is sent, so local behaviour stays unchanged.
+
+**Local development:** CDNs do not sit in front of `http://localhost:8000`; test headers with `curl -I` if you set a non-zero max-age. **Production:** point a hostname at your origin (or static files) and place a CDN in front; keep `s-maxage` short or **purge** edge cache on publish — Redis invalidation here does **not** purge a third-party CDN automatically.
+
 ---
 
 ## Configuration (`config/translation.php`)
@@ -220,6 +239,8 @@ php artisan cache:clear
 | Env variable | Purpose | Default |
 |--------------|---------|---------|
 | `TRANSLATION_EXPORT_CACHE_TTL` | Export JSON cache lifetime (seconds) | `3600` |
+| `TRANSLATION_EXPORT_HTTP_MAX_AGE` | If &gt; `0`, sets `Cache-Control` `max-age` on export for browsers/CDN edge (seconds). `0` = omit header | `0` |
+| `TRANSLATION_EXPORT_HTTP_S_MAXAGE` | Shared max-age for CDNs; `0` = use same value as `TRANSLATION_EXPORT_HTTP_MAX_AGE` | `0` |
 | `TRANSLATION_DEFAULT_PER_PAGE` | Default page size for `GET /translations` | `50` |
 | `TRANSLATION_MAX_PER_PAGE` | Maximum `per_page` allowed | `100` |
 

@@ -17,8 +17,31 @@ class TranslationExportController extends Controller
     {
         $locale = $request->validated('locale') ?? null;
 
-        return response()->json(
+        $response = response()->json(
             $this->translationExportService->export($locale)
+        );
+
+        $this->applyExportHttpCacheHeaders($response);
+
+        return $response;
+    }
+
+    // CDN cache headers
+    private function applyExportHttpCacheHeaders(JsonResponse $response): void
+    {
+        $maxAge = (int) config('translation.export_http_max_age', 0);
+        if ($maxAge <= 0) {
+            return;
+        }
+
+        $sMaxAge = (int) config('translation.export_http_s_maxage', 0);
+        if ($sMaxAge <= 0) {
+            $sMaxAge = $maxAge;
+        }
+
+        $response->headers->set(
+            'Cache-Control',
+            sprintf('public, max-age=%d, s-maxage=%d', $maxAge, $sMaxAge)
         );
     }
 }
