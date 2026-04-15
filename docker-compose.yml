@@ -1,5 +1,5 @@
 # Local development stack: Nginx → PHP-FPM → MySQL + Redis.
-# Copy `.env.example` to `.env`, adjust values for Docker (see `.env.example` checklist), then: `docker compose up -d` (see README).
+# Copy `.env.example` to `.env`, enable the DOCKER blocks in `.env` (see `.env.example` header), then: `docker compose up -d` (see README).
 
 services:
   app:

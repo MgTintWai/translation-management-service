@@ -2,25 +2,17 @@
 
 namespace Database\Seeders;
 
-use App\Models\Locale;
+use App\Support\DefaultLocales;
 use Illuminate\Database\Seeder;
 
 /**
  * Baseline locales for local dev and demos. Idempotent (safe to re-run).
+ * Definitions live in {@see DefaultLocales} (shared with load-test command).
  */
 class LocaleSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach ([
-            'en' => 'English',
-            'fr' => 'French',
-            'es' => 'Spanish',
-        ] as $code => $name) {
-            Locale::query()->updateOrCreate(
-                ['code' => $code],
-                ['name' => $name, 'is_active' => true]
-            );
-        }
+        DefaultLocales::sync();
     }
 }

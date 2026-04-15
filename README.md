@@ -33,6 +33,13 @@ php artisan serve
 
 The API is available at `http://localhost:8000/api` (when using `php artisan serve`).
 
+**Large dataset for scalability / export testing** (see [Load testing (100k+ rows)](#load-testing-100k-rows) for details):
+
+```bash
+php artisan translations:seed-load-test
+php artisan translations:seed-load-test --count=100000 --chunk=2000 --key-batch=500
+```
+
 ### Seeded data
 
 | What | Details |
@@ -48,17 +55,15 @@ Use these credentials with `POST /api/auth/login` to obtain a Bearer token for a
 
 Docker runs the same services the app expects in production-like local setups: **Nginx** (HTTP) → **PHP-FPM** (Laravel) → **MySQL 8** and **Redis**, with a **named bridge network** and **healthchecks** so PHP starts only after the database and Redis accept connections.
 
-**Why this layout (easy to explain in an interview):**
-
-| Choice | Reason |
-|--------|--------|
-| **Nginx + PHP-FPM** | Separate web server and app process; static files and FastCGI are the standard PHP deployment model. |
-| **Pinned image tags** | Reproducible builds across machines and CI (`mysql:8.0.36`, `nginx:1.27-alpine`, `redis:7.2-alpine`, `php:8.2-fpm-bookworm`). |
-| **Healthchecks + `depends_on`** | Avoids race conditions where `artisan migrate` runs before MySQL is ready. |
-| **Single `.env.example`** | Local defaults (`127.0.0.1`); Docker Compose values are documented inline and in a short checklist at the bottom of the file. |
+| Component | Rationale |
+|-----------|-----------|
+| **Nginx + PHP-FPM** | Web server and PHP are separate processes; static files and FastCGI match common PHP deployments. |
+| **Pinned image tags** | Reproducible builds (`mysql:8.0.36`, `nginx:1.27-alpine`, `redis:7.2-alpine`, `php:8.2-fpm-bookworm`). |
+| **Healthchecks + `depends_on`** | Reduces races where `artisan migrate` runs before MySQL is ready. |
+| **Single `.env.example`** | Two blocks (Local vs Docker) for DB and Redis — toggle by commenting one block and uncommenting the other (see file header). |
 | **`.dockerignore`** | Smaller build context (no `vendor`, `.git`, caches). |
-| **Entrypoint** | Adjusts ownership on `storage/` and `bootstrap/cache/` so **PHP-FPM (`www-data`)** can write logs and cache when the repo is bind-mounted from the host. |
-| **Makefile** | Short commands (`make docker-up`, `make docker-install`, …) for demos and onboarding. |
+| **Entrypoint** | Ensures `storage/` and `bootstrap/cache/` are writable for **PHP-FPM (`www-data`)** when the project is bind-mounted from the host. |
+| **Makefile** | Shortcuts for common commands (`make docker-up`, `make docker-install`, …). |
 
 **Requirements:** [Docker](https://docs.docker.com/get-docker/) with the Compose plugin (`docker compose`).
 
@@ -67,7 +72,7 @@ cd translation-service
 cp .env.example .env
 ```
 
-Edit `.env` using the **Docker Compose checklist** at the bottom of `.env.example` (set `DB_HOST=db`, `REDIS_HOST=redis`, credentials, and so on). Then:
+Edit `.env`: **comment the LOCAL DB/Redis blocks** and **uncomment the DOCKER blocks** (see instructions at the top of `.env.example`). Then:
 
 ```bash
 docker compose build
@@ -80,6 +85,13 @@ Install dependencies, generate the app key, migrate, and seed (first run):
 docker compose exec app composer install
 docker compose exec app php artisan key:generate
 docker compose exec app php artisan migrate --seed
+```
+
+**Large dataset for scalability / export testing** (same command as locally; see [Load testing (100k+ rows)](#load-testing-100k-rows)):
+
+```bash
+docker compose exec app php artisan translations:seed-load-test
+docker compose exec app php artisan translations:seed-load-test --count=100000 --chunk=2000 --key-batch=500
 ```
 
 The API is at **`http://localhost:8000/api`** (Nginx serves `public/`; PHP talks to MySQL on port **3306** inside the network).
@@ -103,7 +115,7 @@ The API is at **`http://localhost:8000/api`** (Nginx serves `public/`; PHP talks
 | **3307** | MySQL (mapped from container `3306`; use for TablePlus, CLI, etc.) |
 | **6379** | Redis |
 
-**Note:** `QUEUE_CONNECTION=database` in `.env.example` expects a `jobs` table if you run a queue worker. The Docker template uses **`QUEUE_CONNECTION=sync`** so you do not need queue workers for local development.
+**Note:** For Docker you can set **`QUEUE_CONNECTION=sync`** in `.env` if you do not run a queue worker (avoids needing a `jobs` table). The `.env.example` default uses `database` for local queue usage.
 
 ---
 
@@ -230,7 +242,7 @@ Laravel’s **`Cache`** facade (used by JSON export, etc.) reads **`CACHE_STORE`
 
 ## Load testing (100k+ rows)
 
-Bulk-inserts translation keys and rows for scalability testing. Keys are prefixed with `__loadtest.{timestamp}.*` so you can identify or delete them later.
+Bulk-inserts translation keys and rows for scalability testing. The same commands appear under [Quick start](#quick-start) and [Docker](#docker-development) so you can run them after setup. Keys are prefixed with `__loadtest.{timestamp}.*` so you can identify or delete them later.
 
 ```bash
 # Default: ~100,000 translation rows (see command help for options)
@@ -296,6 +308,12 @@ On **MySQL / MariaDB**, the cold path runs **`JSON_OBJECTAGG` once per active lo
 ## Performance expectations
 
 The assessment targets **sub‑200ms** typical API latency and **sub‑500ms** export under large datasets. Actual numbers depend on hardware, database tuning, dataset size, and whether the export response is **cached**. After seeding, measure with `curl -w` or Postman; repeat requests after the first hit are usually dominated by cache + transfer time.
+
+---
+
+## Thank you
+
+Thank you for reviewing this project. I appreciate your time and any feedback.
 
 ---
 

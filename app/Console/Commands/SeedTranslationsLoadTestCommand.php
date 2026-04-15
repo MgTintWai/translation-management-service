@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Locale;
+use App\Support\DefaultLocales;
 use App\Support\TranslationExportCache;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -87,16 +88,7 @@ class SeedTranslationsLoadTestCommand extends Command
 
         $this->info('No active locales found. Creating defaults: en, fr, es.');
 
-        foreach ([
-            'en' => 'English',
-            'fr' => 'French',
-            'es' => 'Spanish',
-        ] as $code => $name) {
-            Locale::query()->updateOrCreate(
-                ['code' => $code],
-                ['name' => $name, 'is_active' => true]
-            );
-        }
+        DefaultLocales::sync();
 
         return Locale::query()->where('is_active', true)->orderBy('id')->get();
     }
