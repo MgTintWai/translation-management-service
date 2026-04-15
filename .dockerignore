@@ -1,0 +1,31 @@
+# Git and IDE
+.git
+.gitattributes
+.gitignore
+.idea
+.vscode
+*.md
+!README.md
+
+# Dependencies (installed inside container)
+/vendor
+/node_modules
+
+# Laravel runtime / cache (recreated in container)
+/storage/*.key
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/bootstrap/cache/*
+
+# Tests and tooling (not needed for runtime image build context)
+.phpunit.result.cache
+.phpunit.cache
+coverage
+.env
+.env.*
+!.env.example
+
+# Misc
+docker-compose.override.yml

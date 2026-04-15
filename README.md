@@ -6,6 +6,8 @@ API-driven Laravel service for managing localized strings across multiple locale
 
 **Prerequisites:** PHP 8.2+, [Composer](https://getcomposer.org/), MySQL (or SQLite for a minimal DB), and a running **Redis** server matching `.env` (default `127.0.0.1:6379`). Tests do not require Redis or MySQL (see [Tests](#tests)).
 
+Alternatively, run the **full stack** (Nginx, PHP-FPM, MySQL, Redis) with **Docker Compose** — see [Docker (development)](#docker-development).
+
 ---
 
 ## Quick start
@@ -39,6 +41,69 @@ The API is available at `http://localhost:8000/api` (when using `php artisan ser
 | **API user** | Email `test@example.com`, password `password` (Laravel factory default) |
 
 Use these credentials with `POST /api/auth/login` to obtain a Bearer token for authenticated requests.
+
+---
+
+## Docker (development)
+
+Docker runs the same services the app expects in production-like local setups: **Nginx** (HTTP) → **PHP-FPM** (Laravel) → **MySQL 8** and **Redis**, with a **named bridge network** and **healthchecks** so PHP starts only after the database and Redis accept connections.
+
+**Why this layout (easy to explain in an interview):**
+
+| Choice | Reason |
+|--------|--------|
+| **Nginx + PHP-FPM** | Separate web server and app process; static files and FastCGI are the standard PHP deployment model. |
+| **Pinned image tags** | Reproducible builds across machines and CI (`mysql:8.0.36`, `nginx:1.27-alpine`, `redis:7.2-alpine`, `php:8.2-fpm-bookworm`). |
+| **Healthchecks + `depends_on`** | Avoids race conditions where `artisan migrate` runs before MySQL is ready. |
+| **Single `.env.example`** | Local defaults (`127.0.0.1`); Docker Compose values are documented inline and in a short checklist at the bottom of the file. |
+| **`.dockerignore`** | Smaller build context (no `vendor`, `.git`, caches). |
+| **Entrypoint** | Adjusts ownership on `storage/` and `bootstrap/cache/` so **PHP-FPM (`www-data`)** can write logs and cache when the repo is bind-mounted from the host. |
+| **Makefile** | Short commands (`make docker-up`, `make docker-install`, …) for demos and onboarding. |
+
+**Requirements:** [Docker](https://docs.docker.com/get-docker/) with the Compose plugin (`docker compose`).
+
+```bash
+cd translation-service
+cp .env.example .env
+```
+
+Edit `.env` using the **Docker Compose checklist** at the bottom of `.env.example` (set `DB_HOST=db`, `REDIS_HOST=redis`, credentials, and so on). Then:
+
+```bash
+docker compose build
+docker compose up -d
+```
+
+Install dependencies, generate the app key, migrate, and seed (first run):
+
+```bash
+docker compose exec app composer install
+docker compose exec app php artisan key:generate
+docker compose exec app php artisan migrate --seed
+```
+
+The API is at **`http://localhost:8000/api`** (Nginx serves `public/`; PHP talks to MySQL on port **3306** inside the network).
+
+**Useful commands:**
+
+| Task | Command |
+|------|---------|
+| Start stack | `docker compose up -d` or `make docker-up` |
+| Stop stack | `docker compose down` or `make docker-down` |
+| Composer install | `make docker-install` |
+| Run tests | `make docker-test` or `docker compose exec app php artisan test` |
+| Shell in app | `make docker-shell` |
+| Logs | `make docker-logs` |
+
+**Ports (host):**
+
+| Port | Service |
+|------|---------|
+| **8000** | HTTP (Nginx → Laravel) |
+| **3307** | MySQL (mapped from container `3306`; use for TablePlus, CLI, etc.) |
+| **6379** | Redis |
+
+**Note:** `QUEUE_CONNECTION=database` in `.env.example` expects a `jobs` table if you run a queue worker. The Docker template uses **`QUEUE_CONNECTION=sync`** so you do not need queue workers for local development.
 
 ---
 
