@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Support\TranslationExportCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
 
 class TranslationExportApiTest extends TestCase
@@ -61,5 +62,19 @@ class TranslationExportApiTest extends TestCase
         $res = $this->getJson('/api/translations/export?locale=en');
         $res->assertOk();
         $this->assertSame('v', $res->json('en')['x'] ?? null);
+    }
+
+    public function test_export_sets_cache_control_when_http_max_age_configured(): void
+    {
+        Config::set('translation.export_http_max_age', 120);
+        Config::set('translation.export_http_s_maxage', 0);
+
+        $res = $this->getJson('/api/translations/export');
+        $res->assertOk();
+
+        $cacheControl = (string) $res->headers->get('Cache-Control');
+        $this->assertStringContainsString('public', $cacheControl);
+        $this->assertStringContainsString('max-age=120', $cacheControl);
+        $this->assertStringContainsString('s-maxage=120', $cacheControl);
     }
 }
