@@ -1,59 +1,239 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Translation Management Service
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+API-driven Laravel service for managing localized strings across multiple locales, with tagging, search, JSON export for frontends (e.g. Vue), and token-based authentication for write operations.
 
-## About Laravel
+**Stack:** PHP 8.2+, Laravel 12, Sanctum (API tokens), **Redis** (application cache), MySQL/SQLite (tests use in-memory SQLite and an in-memory cache store).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Prerequisites:** PHP 8.2+, [Composer](https://getcomposer.org/), MySQL (or SQLite for a minimal DB), and a running **Redis** server matching `.env` (default `127.0.0.1:6379`). Tests do not require Redis or MySQL (see [Tests](#tests)).
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Quick start
 
-## Learning Laravel
+```bash
+cd translation-service
+composer install
+cp .env.example .env
+php artisan key:generate
+```
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Configure your database and Redis-related variables in `.env` (see [Database](#database) and [Redis](#redis-application-cache)). **Start Redis** on the host/port in `REDIS_*` (default `127.0.0.1:6379`). Example on macOS with Homebrew: `brew services start redis` or run `redis-server` in a terminal.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+If you change `.env` after the app has already booted, run `php artisan config:clear` (or restart `php artisan serve`).
 
-## Laravel Sponsors
+Then:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+php artisan migrate
+php artisan db:seed
+php artisan serve
+```
 
-### Premium Partners
+The API is available at `http://localhost:8000/api` (when using `php artisan serve`).
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+### Seeded data
 
-## Contributing
+| What | Details |
+|------|---------|
+| **Locales** | `en`, `fr`, `es` (via `LocaleSeeder`) |
+| **API user** | Email `test@example.com`, password `password` (Laravel factory default) |
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Use these credentials with `POST /api/auth/login` to obtain a Bearer token for authenticated requests.
 
-## Code of Conduct
+---
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Database
 
-## Security Vulnerabilities
+`.env.example` assumes MySQL:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=translation_service
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+Create the database first, then run `php artisan migrate` (and optionally `db:seed`).
+
+For a quick local trial you can switch to SQLite:
+
+```env
+DB_CONNECTION=sqlite
+# DB_DATABASE=/absolute/path/to/database.sqlite
+```
+
+Create the file with `touch database/database.sqlite` if it does not exist.
+
+---
+
+## Authentication
+
+| Method | Endpoint | Notes |
+|--------|----------|--------|
+| Login | `POST /api/auth/login` | Body: `email`, `password`. Returns `token` (plain text, use as Bearer). |
+| Logout | `POST /api/auth/logout` | Header: `Authorization: Bearer {token}`. Revokes current token. |
+
+All **mutating** routes (create/update/delete for locales, tags, translation keys, translation values, and tag sync) require `Authorization: Bearer {token}`.
+
+**Read-only** endpoints (list/show translations, search, export, health) are public so a frontend can consume strings without embedding credentials (adjust for production as needed).
+
+---
+
+## API overview
+
+Base path: `/api`
+
+| Area | Public GET | Auth required |
+|------|----------------|---------------|
+| Health | `GET /health` | — |
+| Locales | `GET /locales`, `GET /locales/{id}` | `POST/PUT/PATCH/DELETE` |
+| Tags | `GET /tags`, `GET /tags/{id}` | `POST/PUT/PATCH/DELETE` |
+| Translation keys | `GET /translation-keys` (paginated: `per_page`, `page`), `GET /translation-keys/{id}` | `POST/PUT/PATCH/DELETE` |
+| Tag sync on a key | — | `PUT /translation-keys/{id}/tags` (`tag_ids`) |
+| Translation values | `GET /translations`, `GET /translations/{id}` | `POST/PUT/PATCH/DELETE` |
+| JSON export | `GET /translations/export` | Optional query: `locale` (code) |
+
+### Search (list translations)
+
+`GET /translations` supports query parameters:
+
+- `locale` — locale code (e.g. `en`)
+- `locale_id` — numeric locale id
+- `tag` — tag name
+- `tag_id` — tag id
+- `key` — partial match on translation **key** (dot notation path)
+- `content` — partial match on translated **value**
+- `per_page`, `page` — pagination (bounds from config, see below)
+
+---
+
+## JSON export
+
+`GET /translations/export` returns nested JSON: locale code → flat key path → string value, suitable for client apps.
+
+Responses are **cached** for performance. The cache is **invalidated** when locales, translation keys, or translation values change **through the API** (`TranslationExportCache::forgetAll()`), so clients normally see up-to-date data after writes. TTL is configurable (see environment variables).
+
+### Why the first request can be much slower than the next
+
+Two requests in Postman can show **~1s** then **~100ms** with the **same response size** because:
+
+1. **First request (cache miss):** Laravel runs the full SQL (joins over all translation rows you have), builds a large PHP array, **writes it to the cache store**, then JSON-encodes the HTTP body. That database and CPU work dominates latency.
+2. **Second request (cache hit, until TTL expires):** The heavy query and array build are skipped. The payload is read from the **configured cache store** (Redis when `CACHE_STORE=redis`, the default in `.env.example`) and returned. You still pay for JSON encoding and transferring a large body on localhost, but the extra work is gone—hence a much lower time.
+
+So the speedup is expected **application-level caching**, not Postman “warming up” by itself.
+
+### Direct SQL / Workbench changes
+
+If you change `translations`, `locales`, or `translation_keys` **only in the database**, the app **does not** run cache invalidation. The **“all locales”** export (`/translations/export`) and **per-locale** exports (`?locale=xx`) use **different cache keys**, so you can see one endpoint fresh and another stale until the TTL passes.
+
+After DB-only edits, run:
+
+```bash
+php artisan cache:clear
+```
+
+…or perform any create/update/delete through the API once to trigger `forgetAll()`.
+
+---
+
+## Configuration (`config/translation.php`)
+
+| Env variable | Purpose | Default |
+|--------------|---------|---------|
+| `TRANSLATION_EXPORT_CACHE_TTL` | Export JSON cache lifetime (seconds) | `3600` |
+| `TRANSLATION_DEFAULT_PER_PAGE` | Default page size for `GET /translations` | `50` |
+| `TRANSLATION_MAX_PER_PAGE` | Maximum `per_page` allowed | `100` |
+
+### Redis (application cache)
+
+Laravel’s **`Cache`** facade (used by JSON export, etc.) reads **`CACHE_STORE`** from `config/cache.php`. This project uses **`redis`** by default in `.env.example`.
+
+| Variable | Role |
+|----------|------|
+| `CACHE_STORE` | Set to `redis` (default in `.env.example`). |
+| `REDIS_CLIENT` | `predis` uses the **Predis** library (declared in `composer.json`). Alternatively set `phpredis` if the **phpredis** PHP extension is installed. |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Point at your Redis server. |
+| `REDIS_CACHE_DB` | Logical Redis database index for the **cache** connection (see `config/database.php` → `redis.cache`). Defaults to `1` so sessions/queues can use DB `0` if needed. |
+
+**Tests:** `phpunit.xml` sets `CACHE_STORE=array`, so PHPUnit does **not** require a running Redis instance.
+
+**Application code:** no changes are required; `TranslationExportService` and `TranslationExportCache` already use `Cache::`.
+
+---
+
+## Load testing (100k+ rows)
+
+Bulk-inserts translation keys and rows for scalability testing. Keys are prefixed with `__loadtest.{timestamp}.*` so you can identify or delete them later.
+
+```bash
+# Default: ~100,000 translation rows (see command help for options)
+php artisan translations:seed-load-test
+```
+
+Examples:
+
+```bash
+php artisan translations:seed-load-test --count=150000 --chunk=2000 --key-batch=500
+```
+
+- If **no active locales** exist, the command creates **en**, **fr**, and **es** automatically. With `db:seed`, `LocaleSeeder` already provides those locales.
+
+---
+
+## Tests
+
+```bash
+php artisan test
+```
+
+PHPUnit uses **SQLite in-memory** (see `phpunit.xml`). No MySQL required for tests.
+
+Code style (PSR-12 style via Laravel Pint):
+
+```bash
+./vendor/bin/pint
+```
+
+### Postman
+
+Import `note/Translation-Service.postman_collection.json` into Postman. It sets `baseUrl` to `http://localhost:8000/api`, runs **Login** to store the Bearer token, and uses scripts to capture `locale_id`, tag ids, and translation ids from responses.
+
+---
+
+## Design
+
+### Data model
+
+- **Locales** — Languages (code, name, active flag). Extensible by adding rows.
+- **Tags** — Labels such as `mobile`, `desktop`, `web`.
+- **Translation keys** — Stable identifiers (dot paths, e.g. `app.greeting`). Tags attach to **keys** (many-to-many via `translation_tag`), so all locales for that key share the same tags.
+- **Translations** — One row per (key, locale) with the string `value`. Unique constraint on `(translation_key_id, locale_id)`.
+
+Indexes support common filters and export/search paths (including composite indexes where useful).
+
+### Application layers
+
+- **HTTP:** Form requests for validation (store/update share `LocaleRequest`, `TagRequest`, `TranslationKeyRequest`, `TranslationValueRequest`; list/index uses separate `Index*` requests), API resources for JSON shape, controllers kept thin.
+- **Domain:** Services orchestrate use cases; **repositories** encapsulate persistence; **DTOs** carry data between layers.
+- **Queries:** Dedicated query object for translation search (joins/subqueries instead of deep `whereHas` trees where appropriate).
+- **Auth:** Laravel Sanctum personal access tokens for API users.
+
+### Export performance
+
+Export builds the nested structure with **set-based queries** and **Laravel cache**; cache keys are cleared on relevant writes so exports stay consistent with API mutations.
+
+On **MySQL / MariaDB**, the cold path runs **`JSON_OBJECTAGG` once per active locale** (`WHERE translations.locale_id = ?`), so MySQL never does a huge **`GROUP BY` over the full join** (which can exhaust **sort buffer** memory on large tables). **SQLite** (e.g. tests) keeps a row-by-row loop.
+
+---
+
+## Performance expectations
+
+The assessment targets **sub‑200ms** typical API latency and **sub‑500ms** export under large datasets. Actual numbers depend on hardware, database tuning, dataset size, and whether the export response is **cached**. After seeding, measure with `curl -w` or Postman; repeat requests after the first hit are usually dominated by cache + transfer time.
+
+---
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
