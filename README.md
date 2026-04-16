@@ -156,6 +156,18 @@ All **mutating** routes (create/update/delete for locales, tags, translation key
 
 **Read-only** endpoints (list/show translations, search, export, health) are public so a frontend can consume strings without embedding credentials (adjust for production as needed).
 
+### OpenAPI (Swagger UI)
+
+Interactive docs are served at **`/api/documentation`** (e.g. `http://localhost:8000/api/documentation` when using `php artisan serve`). Annotations live in `app/OpenApi/` and on API controllers; regenerate the spec after changing them:
+
+```bash
+php artisan l5-swagger:generate
+```
+
+Use **Authorize** in Swagger UI and paste your personal access token from `POST /api/auth/login` (often the raw token, or `Bearer` plus the token, depending on the UI). Operations that require Sanctum are marked with the `sanctum` security scheme.
+
+On **localhost**, the bundled Swagger UI may load assets from a CDN; if the page looks unstyled or scripts fail, check the browser console or try another network. Optional `.env` knobs: `L5_SWAGGER_GENERATE_ALWAYS=true` (regenerate on each request in dev), `L5_SWAGGER_CONST_HOST` (override the documented server URL; defaults follow `APP_URL` in config).
+
 ---
 
 ## API overview
